@@ -1,0 +1,10 @@
+Flask
+Flask-SQLAlchemy
+flask-marshmallow
+marshmallow-sqlalchemy
+marshmallow
+Flask-Limiter
+Flask-Caching
+python-jose
+flask-swagger-ui
+mysql-connector-python

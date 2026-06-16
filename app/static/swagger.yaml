@@ -1,0 +1,634 @@
+swagger: "2.0"
+info:
+  title: "Mechanic Shop API"
+  description: "REST API for a mechanic shop: customers, mechanics, service tickets and inventory. Includes token authentication, rate limiting and caching."
+  version: "1.0.0"
+host: "127.0.0.1:5000"
+basePath: "/"
+schemes:
+  - "http"
+consumes:
+  - "application/json"
+produces:
+  - "application/json"
+
+securityDefinitions:
+  bearerAuth:
+    type: apiKey
+    name: Authorization
+    in: header
+    description: "JWT token. Format: **Bearer &lt;token&gt;**"
+
+paths:
+  /customers/:
+    post:
+      tags:
+        - Customers
+      summary: "Create a new customer"
+      description: "Registers a new customer. Email must be unique. Rate limited to 5 requests per minute."
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/CustomerPayload"
+      responses:
+        201:
+          description: "Customer created"
+          schema:
+            $ref: "#/definitions/CustomerResponse"
+          examples:
+            application/json:
+              id: 1
+              name: "Ana Lopez"
+              email: "ana@example.com"
+              phone: "555-1234"
+        400:
+          description: "Validation error (missing or invalid fields)"
+    get:
+      tags:
+        - Customers
+      summary: "Get all customers (paginated)"
+      description: "Returns a paginated list of customers."
+      parameters:
+        - in: query
+          name: page
+          type: integer
+          required: false
+          description: "Page number (default 1)"
+        - in: query
+          name: per_page
+          type: integer
+          required: false
+          description: "Items per page (default 10)"
+      responses:
+        200:
+          description: "A list of customers"
+          schema:
+            type: array
+            items:
+              $ref: "#/definitions/CustomerResponse"
+    put:
+      tags:
+        - Customers
+      summary: "Update the logged-in customer"
+      description: "Updates the customer identified by the token. Requires a Bearer token."
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/CustomerPayload"
+      responses:
+        200:
+          description: "Customer updated"
+          schema:
+            $ref: "#/definitions/CustomerResponse"
+        401:
+          description: "Missing or invalid token"
+        404:
+          description: "Customer not found"
+    delete:
+      tags:
+        - Customers
+      summary: "Delete the logged-in customer"
+      description: "Deletes the customer identified by the token. Requires a Bearer token."
+      security:
+        - bearerAuth: []
+      responses:
+        200:
+          description: "Customer deleted"
+          examples:
+            application/json:
+              message: "Customer 1 deleted"
+        401:
+          description: "Missing or invalid token"
+
+  /customers/login:
+    post:
+      tags:
+        - Customers
+      summary: "Log in a customer"
+      description: "Validates email and password and returns a JWT token."
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/LoginPayload"
+      responses:
+        200:
+          description: "Login successful"
+          schema:
+            $ref: "#/definitions/LoginResponse"
+          examples:
+            application/json:
+              message: "Login successful"
+              token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        401:
+          description: "Invalid email or password"
+
+  /customers/my-tickets:
+    get:
+      tags:
+        - Customers
+      summary: "Get the logged-in customer's service tickets"
+      description: "Returns all service tickets for the customer identified by the token. Requires a Bearer token."
+      security:
+        - bearerAuth: []
+      responses:
+        200:
+          description: "A list of the customer's service tickets"
+          schema:
+            type: array
+            items:
+              $ref: "#/definitions/ServiceTicketResponse"
+        401:
+          description: "Missing or invalid token"
+
+  /customers/{id}:
+    get:
+      tags:
+        - Customers
+      summary: "Get a single customer by id"
+      parameters:
+        - in: path
+          name: id
+          type: integer
+          required: true
+      responses:
+        200:
+          description: "The customer"
+          schema:
+            $ref: "#/definitions/CustomerResponse"
+        404:
+          description: "Customer not found"
+
+  /mechanics/:
+    post:
+      tags:
+        - Mechanics
+      summary: "Create a new mechanic"
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/MechanicPayload"
+      responses:
+        201:
+          description: "Mechanic created"
+          schema:
+            $ref: "#/definitions/MechanicResponse"
+        400:
+          description: "Validation error"
+    get:
+      tags:
+        - Mechanics
+      summary: "Get all mechanics"
+      description: "Returns all mechanics. This response is cached for 30 seconds."
+      responses:
+        200:
+          description: "A list of mechanics"
+          schema:
+            type: array
+            items:
+              $ref: "#/definitions/MechanicResponse"
+
+  /mechanics/popular:
+    get:
+      tags:
+        - Mechanics
+      summary: "Get mechanics ordered by most tickets worked"
+      description: "Returns all mechanics sorted by how many service tickets they have worked on, most first."
+      responses:
+        200:
+          description: "A sorted list of mechanics"
+          schema:
+            type: array
+            items:
+              $ref: "#/definitions/MechanicResponse"
+
+  /mechanics/{id}:
+    put:
+      tags:
+        - Mechanics
+      summary: "Update a mechanic"
+      parameters:
+        - in: path
+          name: id
+          type: integer
+          required: true
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/MechanicPayload"
+      responses:
+        200:
+          description: "Mechanic updated"
+          schema:
+            $ref: "#/definitions/MechanicResponse"
+        404:
+          description: "Mechanic not found"
+    delete:
+      tags:
+        - Mechanics
+      summary: "Delete a mechanic"
+      parameters:
+        - in: path
+          name: id
+          type: integer
+          required: true
+      responses:
+        200:
+          description: "Mechanic deleted"
+        404:
+          description: "Mechanic not found"
+
+  /service-tickets/:
+    post:
+      tags:
+        - Service Tickets
+      summary: "Create a new service ticket"
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/ServiceTicketPayload"
+      responses:
+        201:
+          description: "Service ticket created"
+          schema:
+            $ref: "#/definitions/ServiceTicketResponse"
+        400:
+          description: "Validation error"
+        404:
+          description: "Customer not found"
+    get:
+      tags:
+        - Service Tickets
+      summary: "Get all service tickets"
+      responses:
+        200:
+          description: "A list of service tickets"
+          schema:
+            type: array
+            items:
+              $ref: "#/definitions/ServiceTicketResponse"
+
+  /service-tickets/{ticket_id}/edit:
+    put:
+      tags:
+        - Service Tickets
+      summary: "Add and/or remove mechanics from a ticket"
+      description: "Pass lists of mechanic ids to add and/or remove."
+      parameters:
+        - in: path
+          name: ticket_id
+          type: integer
+          required: true
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/EditTicketPayload"
+      responses:
+        200:
+          description: "The updated ticket"
+          schema:
+            $ref: "#/definitions/ServiceTicketResponse"
+        404:
+          description: "Service ticket not found"
+
+  /service-tickets/{ticket_id}/assign-mechanic/{mechanic_id}:
+    put:
+      tags:
+        - Service Tickets
+      summary: "Assign a single mechanic to a ticket"
+      parameters:
+        - in: path
+          name: ticket_id
+          type: integer
+          required: true
+        - in: path
+          name: mechanic_id
+          type: integer
+          required: true
+      responses:
+        200:
+          description: "The updated ticket"
+          schema:
+            $ref: "#/definitions/ServiceTicketResponse"
+        404:
+          description: "Ticket or mechanic not found"
+
+  /service-tickets/{ticket_id}/remove-mechanic/{mechanic_id}:
+    put:
+      tags:
+        - Service Tickets
+      summary: "Remove a single mechanic from a ticket"
+      parameters:
+        - in: path
+          name: ticket_id
+          type: integer
+          required: true
+        - in: path
+          name: mechanic_id
+          type: integer
+          required: true
+      responses:
+        200:
+          description: "The updated ticket"
+          schema:
+            $ref: "#/definitions/ServiceTicketResponse"
+        404:
+          description: "Ticket or mechanic not found"
+
+  /service-tickets/{ticket_id}/add-part/{inventory_id}:
+    put:
+      tags:
+        - Service Tickets
+      summary: "Add a single inventory part to a ticket"
+      parameters:
+        - in: path
+          name: ticket_id
+          type: integer
+          required: true
+        - in: path
+          name: inventory_id
+          type: integer
+          required: true
+      responses:
+        200:
+          description: "The updated ticket"
+          schema:
+            $ref: "#/definitions/ServiceTicketResponse"
+        404:
+          description: "Ticket or part not found"
+
+  /inventory/:
+    post:
+      tags:
+        - Inventory
+      summary: "Create a new part"
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/InventoryPayload"
+      responses:
+        201:
+          description: "Part created"
+          schema:
+            $ref: "#/definitions/InventoryResponse"
+        400:
+          description: "Validation error"
+    get:
+      tags:
+        - Inventory
+      summary: "Get all parts"
+      responses:
+        200:
+          description: "A list of parts"
+          schema:
+            type: array
+            items:
+              $ref: "#/definitions/InventoryResponse"
+
+  /inventory/{id}:
+    get:
+      tags:
+        - Inventory
+      summary: "Get a single part by id"
+      parameters:
+        - in: path
+          name: id
+          type: integer
+          required: true
+      responses:
+        200:
+          description: "The part"
+          schema:
+            $ref: "#/definitions/InventoryResponse"
+        404:
+          description: "Part not found"
+    put:
+      tags:
+        - Inventory
+      summary: "Update a part"
+      parameters:
+        - in: path
+          name: id
+          type: integer
+          required: true
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/InventoryPayload"
+      responses:
+        200:
+          description: "Part updated"
+          schema:
+            $ref: "#/definitions/InventoryResponse"
+        404:
+          description: "Part not found"
+    delete:
+      tags:
+        - Inventory
+      summary: "Delete a part"
+      parameters:
+        - in: path
+          name: id
+          type: integer
+          required: true
+      responses:
+        200:
+          description: "Part deleted"
+        404:
+          description: "Part not found"
+
+definitions:
+  CustomerPayload:
+    type: object
+    required:
+      - name
+      - email
+      - password
+    properties:
+      name:
+        type: string
+        example: "Ana Lopez"
+      email:
+        type: string
+        example: "ana@example.com"
+      phone:
+        type: string
+        example: "555-1234"
+      password:
+        type: string
+        example: "secret123"
+  CustomerResponse:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      name:
+        type: string
+        example: "Ana Lopez"
+      email:
+        type: string
+        example: "ana@example.com"
+      phone:
+        type: string
+        example: "555-1234"
+
+  LoginPayload:
+    type: object
+    required:
+      - email
+      - password
+    properties:
+      email:
+        type: string
+        example: "ana@example.com"
+      password:
+        type: string
+        example: "secret123"
+  LoginResponse:
+    type: object
+    properties:
+      message:
+        type: string
+        example: "Login successful"
+      token:
+        type: string
+        example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+
+  MechanicPayload:
+    type: object
+    required:
+      - name
+      - email
+    properties:
+      name:
+        type: string
+        example: "Carlos Ruiz"
+      email:
+        type: string
+        example: "carlos@taller.com"
+      phone:
+        type: string
+        example: "555-9999"
+      salary:
+        type: number
+        example: 48000
+  MechanicResponse:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      name:
+        type: string
+        example: "Carlos Ruiz"
+      email:
+        type: string
+        example: "carlos@taller.com"
+      phone:
+        type: string
+        example: "555-9999"
+      salary:
+        type: number
+        example: 48000
+
+  ServiceTicketPayload:
+    type: object
+    required:
+      - VIN
+      - service_date
+      - customer_id
+    properties:
+      VIN:
+        type: string
+        example: "1HGCM82633A004352"
+      service_date:
+        type: string
+        example: "2026-06-14"
+      service_desc:
+        type: string
+        example: "Oil change and inspection"
+      customer_id:
+        type: integer
+        example: 1
+  ServiceTicketResponse:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      VIN:
+        type: string
+        example: "1HGCM82633A004352"
+      service_date:
+        type: string
+        example: "2026-06-14"
+      service_desc:
+        type: string
+        example: "Oil change and inspection"
+      customer_id:
+        type: integer
+        example: 1
+      mechanics:
+        type: array
+        items:
+          $ref: "#/definitions/MechanicResponse"
+      parts:
+        type: array
+        items:
+          $ref: "#/definitions/InventoryResponse"
+
+  EditTicketPayload:
+    type: object
+    properties:
+      add_ids:
+        type: array
+        items:
+          type: integer
+        example: [1, 2]
+      remove_ids:
+        type: array
+        items:
+          type: integer
+        example: [3]
+
+  InventoryPayload:
+    type: object
+    required:
+      - name
+      - price
+    properties:
+      name:
+        type: string
+        example: "Brake Pad"
+      price:
+        type: number
+        example: 29.99
+  InventoryResponse:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      name:
+        type: string
+        example: "Brake Pad"
+      price:
+        type: number
+        example: 29.99
